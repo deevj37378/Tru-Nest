@@ -39,7 +39,7 @@ const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15MB strict limit
 /**
  * Generates an ephemeral challenge phrase for liveness and human authenticity verification.
  * Adheres strictly to Indian privacy laws (DPDP Act) by never soliciting government IDs.
- * Format: TrueNest Pune · [DD Mon YYYY] · [4-digit random pin]
+ * Format: Tru-Nest Pune · [DD Mon YYYY] · [4-digit random pin]
  */
 export function generateChallengePhrase(): string {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -49,7 +49,7 @@ export function generateChallengePhrase(): string {
   const year = now.getFullYear();
   const randomCode = Math.floor(1000 + Math.random() * 9000);
 
-  return `TrueNest Pune · ${day} ${month} ${year} · ${randomCode}`;
+  return `Tru-Nest Pune · ${day} ${month} ${year} · ${randomCode}`;
 }
 
 export const verificationService = {
@@ -124,7 +124,7 @@ export const verificationService = {
    * and creates an official verification request.
    *
    * SECURITY & PRIVACY GUARANTEE:
-   * - ZERO government identification numbers (No Aadhaar, PAN, Passport, DL).
+   * - ZERO government identification numbers or ID documents.
    * - File is uploaded to private storage bucket with strict access controls.
    * - Public URLs are NEVER generated.
    */
@@ -343,7 +343,7 @@ export const verificationService = {
         user_id: sub.user_id,
         title: isApproved ? 'Identity Verified!' : 'Verification Update',
         body: isApproved
-          ? 'Your TrueNest resident verification has been approved. Your profile now features the Verified Resident badge.'
+          ? 'Your Tru-Nest resident verification has been approved. Your profile now features the Verified Resident badge.'
           : notes || 'Your verification status has been updated. Check your profile for details.',
         type: 'system',
         link: '/profile',

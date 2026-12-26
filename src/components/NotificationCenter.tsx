@@ -11,13 +11,15 @@ import {
   Check,
   CheckCheck,
   ArrowUpRight,
+  Heart,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { notificationService, type NotificationRow, type NotificationType } from '../services/notificationService';
+import { invalidateCache } from '../utils/queryCache';
 import { playNotificationChime } from '../utils/soundEffects';
 
 // Global event bus for triggering in-app floating pill toasts
-const TOAST_EVENT = 'truenest:show-pill-toast';
+const TOAST_EVENT = 'nestr:show-pill-toast';
 
 export function triggerInAppPillToast(notification: NotificationRow) {
   if (typeof window !== 'undefined') {
@@ -48,6 +50,13 @@ function getNotificationIcon(type: NotificationType) {
         bg: 'bg-[#DCE7DC]',
         color: 'text-[#345348]',
         badgeText: 'Match',
+      };
+    case 'like':
+      return {
+        icon: Heart,
+        bg: 'bg-[#FBE9E4]',
+        color: 'text-[#B5523B]',
+        badgeText: 'Like',
       };
     case 'message':
       return {
@@ -156,7 +165,7 @@ export const NotificationPillToast: React.FC = () => {
 
     const targetRoute =
       activeToast.link ||
-      (activeToast.type === 'match'
+      (activeToast.type === 'match' || activeToast.type === 'like'
         ? '/matches'
         : activeToast.type === 'message'
         ? '/messages'
@@ -277,15 +286,23 @@ export const NotificationBell: React.FC = () => {
   useEffect(() => {
     if (!user) return;
 
-    const unsubscribe = notificationService.subscribeToNotifications(user.id, newNotif => {
-      setNotifications(prev => [newNotif, ...prev.filter(n => n.id !== newNotif.id)]);
-      setUnreadCount(c => c + 1);
-    });
+    const unsubscribe = notificationService.subscribeToNotifications(
+      user.id,
+      newNotif => {
+        invalidateCache('notifications:');
+        setNotifications(prev => [newNotif, ...prev.filter(n => n.id !== newNotif.id)]);
+        setUnreadCount(c => c + 1);
+      },
+      () => {
+        invalidateCache('notifications:');
+        void loadNotifications();
+      }
+    );
 
     return () => {
       unsubscribe();
     };
-  }, [user]);
+  }, [user, loadNotifications]);
 
   // Click outside to close
   useEffect(() => {

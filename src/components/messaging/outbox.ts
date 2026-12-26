@@ -21,8 +21,8 @@ export type OutboxEvent =
   | { type: 'delivered'; message: MessageRow }
   | { type: 'rejected'; conversationId: string; error: ChatError };
 
-const outboxKey = (userId: string) => `truenest_outbox:${userId}`;
-const draftsKey = (userId: string) => `truenest_drafts:${userId}`;
+const outboxKey = (userId: string) => `nestr_outbox:${userId}`;
+const draftsKey = (userId: string) => `nestr_drafts:${userId}`;
 
 const state = new Map<string, Outgoing[]>();
 const renderers = new Set<() => void>();

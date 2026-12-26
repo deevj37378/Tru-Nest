@@ -1,5 +1,5 @@
 /**
- * TrueNest Compatibility Utility
+ * Tru-Nest Compatibility Utility
  * Deterministic multi-dimensional compatibility calculation
  */
 

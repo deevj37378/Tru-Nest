@@ -1,5 +1,5 @@
 /**
- * TrueNest 10.0 — Design Tokens
+ * Tru-Nest 10.0 — Design Tokens
  * Minimal Living Design System
  * 
  * Palette Distribution:

@@ -1,5 +1,5 @@
 -- ==============================================================================
--- TrueNest · Conversations, first-message limit and blocking, enforced in the DB
+-- Tru-Nest · Conversations, first-message limit and blocking, enforced in the DB
 -- Migration: 20261203000000_start_conversation.sql
 -- Requires:  20261129000300_get_unread_total.sql (non-recursive member policy)
 --
@@ -49,7 +49,7 @@ BEGIN
     RAISE EXCEPTION 'You cannot start a conversation with yourself.' USING ERRCODE = '22023';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = p_partner_id) THEN
-    RAISE EXCEPTION 'This person is no longer on TrueNest.' USING ERRCODE = 'P0002';
+    RAISE EXCEPTION 'This person is no longer on Tru-Nest.' USING ERRCODE = 'P0002';
   END IF;
 
   v_a := LEAST(v_me, p_partner_id);
@@ -167,7 +167,7 @@ BEGIN
   LIMIT 1;
 
   IF v_partner IS NULL THEN
-    RAISE EXCEPTION 'This person is no longer on TrueNest.' USING ERRCODE = 'P0002';
+    RAISE EXCEPTION 'This person is no longer on Tru-Nest.' USING ERRCODE = 'P0002';
   END IF;
 
   SELECT status, CASE WHEN status = 'unmatched' THEN updated_at END

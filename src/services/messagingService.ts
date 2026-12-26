@@ -1,6 +1,6 @@
 import { requestUnreadRefresh } from '../utils/unreadEvents';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { uniqueChannelName } from '../lib/realtime';
+import { onRejoin, onResume, uniqueChannelName } from '../lib/realtime';
 import type { Database } from '../types/database.types';
 import { getCachedOrFetch, invalidateCache } from '../utils/queryCache';
 import { isSampleId } from '../data/sampleData';
@@ -31,6 +31,8 @@ export interface ConversationSummary {
 export interface ChatListener {
   onMessage: (message: MessageRow) => void;
   onTyping?: (typing: boolean) => void;
+  /** The live connection came back (or the tab woke up): fetch anything missed. */
+  onReconnect?: () => void;
 }
 
 /** 'waiting': first message sent, no reply yet. 'failed': anything worth retrying. */
@@ -48,7 +50,7 @@ function toChatError(error: { code?: string; message: string }): ChatError {
   if (error.code === 'TN001') return new ChatError('blocked', "You can't message this person.");
   if (error.code === 'TN002') return new ChatError('waiting', 'You can send more once they reply.');
   console.error('Chat error:', error.code, error.message);
-  if (error.code === 'P0002') return new ChatError('failed', 'This person is no longer on TrueNest.');
+  if (error.code === 'P0002') return new ChatError('failed', 'This person is no longer on Tru-Nest.');
   return new ChatError('failed', 'Something went wrong. Check your connection and try again.');
 }
 
@@ -298,8 +300,10 @@ export const messagingService = {
         },
         payload => listener.onMessage(payload.new as MessageRow)
       )
-      .subscribe();
+      .subscribe(onRejoin(() => listener.onReconnect?.()));
+    const stopResume = onResume(() => listener.onReconnect?.());
     return () => {
+      stopResume();
       void supabase.removeChannel(channel);
     };
   },

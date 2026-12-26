@@ -1,5 +1,5 @@
 {
-  "name": "truenest",
+  "name": "tru-nest",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,10 +8,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint src",
-    "check:demo": "node scripts/check-demo-data.mjs"
+    "check:demo": "node scripts/check-demo-data.mjs",
+    "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3",
     "@supabase/supabase-js": "^2.119.0",
+    "@vladmandic/face-api": "1.7.15",
     "framer-motion": "^11.5.5",
     "lucide-react": "^0.378.0",
     "react": "^18.3.0",

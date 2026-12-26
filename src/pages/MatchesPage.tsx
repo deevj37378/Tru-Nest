@@ -23,6 +23,8 @@ import { useAuth } from '../context/AuthContext';
 import { matchingService, type MutualConnection } from '../services/matchingService';
 import { squadService, type SquadWithPartner } from '../services/squadService';
 import LivingOsSection from '../components/squad/LivingOsSection';
+import LikesYouSection from '../components/discovery/LikesYouSection';
+import { invalidateCache } from '../utils/queryCache';
 
 export const MatchesPage: React.FC = () => {
   const location = useLocation();
@@ -159,6 +161,22 @@ export const MatchesPage: React.FC = () => {
           </div>
         </div>
 
+        {user && (
+          <LikesYouSection
+            userId={user.id}
+            onToast={text => {
+              setToastMessage(text);
+              setTimeout(() => setToastMessage(null), 2500);
+            }}
+            onMatched={name => {
+              invalidateCache('matches:');
+              void loadConnections();
+              setToastMessage(`It’s a match! You and ${name} can chat now.`);
+              setTimeout(() => setToastMessage(null), 3000);
+            }}
+          />
+        )}
+
         {/* Active Co-Applicant Squad Banner */}
         {mySquad && mySquad.status === 'active' && (
           <div className="mb-8 p-4 sm:p-5 rounded-[24px] bg-[#DCE7DC]/80 border border-[#345348]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-minimal-xs">
@@ -229,13 +247,13 @@ export const MatchesPage: React.FC = () => {
               No mutual matches yet
             </h3>
             <p className="text-xs sm:text-sm text-[#858C87] mt-2 mb-4 max-w-sm mx-auto leading-relaxed font-sans tracking-apple-body">
-              In TrueNest, connections are formed only when two residents mutually connect. Discover other verified residents in Pune to start matching.
+              In Tru-Nest, connections are formed only when two residents mutually connect. Discover other verified residents in Pune to start matching.
             </p>
 
             {/* 3-Step Visual Lifecycle Explainer */}
             <div className="my-6 p-4 rounded-2xl bg-[#F8F7F3] border border-[#252B28]/10 text-left space-y-3">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#5A6560] block">
-                How TrueNest Co-Living Works:
+                How Tru-Nest Co-Living Works:
               </span>
               <div className="grid grid-cols-1 gap-2.5 text-xs text-[#14221E]">
                 <div className="flex items-center gap-2.5">
@@ -254,7 +272,7 @@ export const MatchesPage: React.FC = () => {
                   <div className="w-6 h-6 rounded-lg bg-[#345348] text-white flex items-center justify-center text-[10px] font-mono font-bold shrink-0">
                     3
                   </div>
-                  <span><strong>Unlock Living OS:</strong> Protect your security deposit and manage monthly shared expenses.</span>
+                  <span><strong>Unlock Tru-Nest Living OS:</strong> Protect your security deposit and manage monthly shared expenses.</span>
                 </div>
               </div>
             </div>

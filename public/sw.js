@@ -1,5 +1,5 @@
-// TrueNest PWA Service Worker
-const CACHE_NAME = 'truenest-cache-v2';
+// Tru-Nest PWA Service Worker
+const CACHE_NAME = 'trunest-cache-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

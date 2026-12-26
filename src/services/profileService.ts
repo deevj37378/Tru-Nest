@@ -1,12 +1,13 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { PUBLIC_PROFILE_COLUMNS, type Database } from '../types/database.types';
+import { PUBLIC_PROFILE_COLUMNS, PUBLIC_PROFILE_COLUMNS_WITH_ACTIVITY, type Database } from '../types/database.types';
 import {
-  SAMPLE_PROFILES,
-  SAMPLE_LIFESTYLES,
+  getDemoLifestyle,
+  getDemoPerson,
+  getDemoProfile,
   isSampleId,
-  ENABLE_SAMPLE_DATA,
 } from '../data/sampleData';
 import { getCachedOrFetch, invalidateCache } from '../utils/queryCache';
+import { isFaceGateError } from './faceVerificationService';
 
 export type ProfileRow = Database['public']['Tables']['profiles']['Row'];
 export type ProfileUpdate = Database['public']['Tables']['profiles']['Update'];
@@ -16,6 +17,23 @@ export interface DiscoverFeedItem {
   profile: ProfileRow;
   lifestyle: LifestyleRow | null;
 }
+
+/**
+ * Why the real feed couldn't load. 'face_gate' (TN020): the caller isn't face
+ * verified on the server, e.g. they only did the simulated demo scan.
+ */
+export class DiscoverFeedError extends Error {
+  constructor(
+    public readonly kind: 'face_gate' | 'network',
+    message: string
+  ) {
+    super(message);
+    this.name = 'DiscoverFeedError';
+  }
+}
+
+/** Column missing: the 20261212000000 migration hasn't been applied yet. */
+const isMissingColumn = (error: { code?: string } | null) => error?.code === '42703' || error?.code === 'PGRST204';
 
 /**
  * Validates a photo before processing
@@ -148,6 +166,11 @@ export function calculateCompletionPercentage(
   return Math.min(100, score);
 }
 
+/** The most get_discover_feed returns in one call. */
+const FEED_PAGE_SIZE = 100;
+/** Safety stop: 5,000 people. */
+const MAX_FEED_PAGES = 50;
+
 export const profileService = {
   /**
    * Fetch the signed-in user's OWN full profile from the base table
@@ -179,19 +202,22 @@ export const profileService = {
   async getProfile(profileId: string): Promise<ProfileRow | null> {
     if (!profileId) return null;
 
-    // Demo people are local only (the list is empty when demo mode is off)
+    // Demo people are local only (null when demo mode is off)
     if (isSampleId(profileId)) {
-      return SAMPLE_PROFILES.find(p => p.id === profileId) || null;
+      return getDemoProfile(profileId);
     }
 
     if (!isSupabaseConfigured) return null;
 
     return getCachedOrFetch(`profile:${profileId}`, async () => {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('public_profiles')
-        .select(PUBLIC_PROFILE_COLUMNS)
+        .select(PUBLIC_PROFILE_COLUMNS_WITH_ACTIVITY)
         .eq('id', profileId)
         .maybeSingle();
+      if (isMissingColumn(error)) {
+        ({ data, error } = await supabase.from('public_profiles').select(PUBLIC_PROFILE_COLUMNS).eq('id', profileId).maybeSingle());
+      }
 
       if (error) {
         console.warn('Error fetching profile:', error.message);
@@ -202,49 +228,61 @@ export const profileService = {
   },
 
   /**
-   * One page of the discover feed: profile + lifestyle in a single round trip via
-   * the get_discover_feed RPC (excludes self, already liked/passed and blocked
-   * residents server-side). Pre-launch sample profiles are appended after the
-   * real ones when ENABLE_SAMPLE_DATA is on.
+   * Real people from get_discover_feed (face verified, onboarded, 6 photos, in
+   * this city; excludes me, people I already decided on and blocked people).
+   * Reads every page (the RPC returns at most 100 rows a call).
+   * Throws DiscoverFeedError instead of hiding failures. Errors aren't cached.
    */
-  async getDiscoverFeed(city?: string, page = 0, pageSize = 20): Promise<DiscoverFeedItem[]> {
-    const cacheKey = `discover:feed:${city || 'All'}:${page}:${pageSize}`;
-
-    return getCachedOrFetch(cacheKey, async () => {
-      const offset = page * pageSize;
-      let realItems: DiscoverFeedItem[] = [];
-      let realTotal = 0;
-
-      if (isSupabaseConfigured) {
+  async getRealDiscoverFeed(city?: string): Promise<DiscoverFeedItem[]> {
+    if (!isSupabaseConfigured) return [];
+    const pCity = city && city !== 'All' && city !== 'All Cities' ? city : null;
+    return getCachedOrFetch(`discover:real:${pCity || 'All'}`, async () => {
+      // Keyed by ID: a signup or swipe between two pages shifts rows, which can repeat one.
+      const people = new Map<string, DiscoverFeedItem>();
+      for (let page = 0; page < MAX_FEED_PAGES; page++) {
         const { data, error } = await supabase.rpc('get_discover_feed', {
-          p_limit: pageSize,
-          p_offset: offset,
-          p_city: city && city !== 'All' && city !== 'All Cities' ? city : null,
+          p_limit: FEED_PAGE_SIZE,
+          p_offset: page * FEED_PAGE_SIZE,
+          p_city: pCity,
         });
         if (error) {
-          console.warn('Error querying discover feed:', error.message);
-        } else if (data) {
-          const rows = data as unknown as { profile: ProfileRow; lifestyle: LifestyleRow | null; total_count: number }[];
-          realItems = rows.map(r => ({ profile: r.profile, lifestyle: r.lifestyle ?? null }));
-          realTotal = rows.length > 0 ? Number(rows[0].total_count) : 0;
+          throw new DiscoverFeedError(isFaceGateError(error) ? 'face_gate' : 'network', error.message);
         }
+        const rows = (data || []) as unknown as { profile: ProfileRow; lifestyle: LifestyleRow | null }[];
+        rows.forEach(r => people.set(r.profile.id, { profile: r.profile, lifestyle: r.lifestyle ?? null }));
+        if (rows.length < FEED_PAGE_SIZE) break;
       }
-
-      if (!ENABLE_SAMPLE_DATA || realItems.length >= pageSize) {
-        return realItems;
-      }
-
-      // Fill the remainder of the page from sample profiles (real users first).
-      let samplePool = SAMPLE_PROFILES;
-      if (city && city !== 'All' && city !== 'All Cities') {
-        samplePool = samplePool.filter(p => p.city.toLowerCase() === city.toLowerCase());
-      }
-      const sampleStart = Math.max(0, offset + realItems.length - realTotal);
-      const samples = samplePool
-        .slice(sampleStart, sampleStart + (pageSize - realItems.length))
-        .map(p => ({ profile: p, lifestyle: SAMPLE_LIFESTYLES.find(l => l.profile_id === p.id) || null }));
-      return [...realItems, ...samples];
+      return [...people.values()];
     }, 20000);
+  },
+
+  /**
+   * One page of real people followed by demo people, for previews (landing
+   * carousel, bento grid). A failed real feed just leaves the demo people.
+   */
+  async getDiscoverFeed(city?: string, page = 0, pageSize = 20): Promise<DiscoverFeedItem[]> {
+    let real: DiscoverFeedItem[] = [];
+    try {
+      real = await this.getRealDiscoverFeed(city);
+    } catch (err) {
+      if (!(err instanceof DiscoverFeedError && err.kind === 'face_gate')) console.warn('Discover feed unavailable:', err);
+    }
+    const start = page * pageSize;
+    const items = real.slice(start, start + pageSize);
+    const inPune = !city || ['all', 'all cities', 'pune'].includes(city.toLowerCase());
+    for (let i = Math.max(0, start - real.length); inPune && items.length < pageSize; i++) {
+      const person = getDemoPerson(i);
+      if (!person) break; // demo mode is off
+      items.push({ profile: person.profile, lifestyle: person.lifestyle });
+    }
+    return items;
+  },
+
+  /** Online-status heartbeat (rate limited again on the server). */
+  async touchLastActive(): Promise<void> {
+    if (!isSupabaseConfigured) return;
+    const { error } = await supabase.rpc('touch_last_active');
+    if (error && error.code !== 'PGRST202') console.warn('Could not update last active:', error.message);
   },
 
   /**
@@ -263,7 +301,7 @@ export const profileService = {
     if (!profileId) return null;
 
     if (isSampleId(profileId)) {
-      return SAMPLE_LIFESTYLES.find(l => l.profile_id === profileId) || null;
+      return getDemoLifestyle(profileId);
     }
 
     if (!isSupabaseConfigured) return null;

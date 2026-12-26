@@ -1,9 +1,12 @@
 import React, { useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { usePresenceHeartbeat } from './hooks/usePresenceHeartbeat';
 import { UnreadProvider } from './context/UnreadContext';
+import { FaceVerificationProvider } from './context/FaceVerificationContext';
 import GlassAppShell from './components/layout/GlassAppShell';
 import ProtectedRoute from './components/auth/ProtectedRoute';
+import VerifiedRoute from './components/auth/VerifiedRoute';
 import PublicOnlyRoute from './components/auth/PublicOnlyRoute';
 import PageSkeleton from './components/common/PageSkeleton';
 import RouteProgressBar from './components/RouteProgressBar';
@@ -46,12 +49,21 @@ const ScrollToTop: React.FC = () => {
   return null;
 };
 
+/** Keeps "Active now" fresh for the signed-in person. */
+const PresenceHeartbeat: React.FC = () => {
+  const { user, isOnboarded } = useAuth();
+  usePresenceHeartbeat(isOnboarded ? user?.id : null);
+  return null;
+};
+
 const App: React.FC = () => (
   <ErrorBoundary>
     <AuthProvider>
     <UnreadProvider>
       <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <FaceVerificationProvider>
         <ScrollToTop />
+        <PresenceHeartbeat />
         <RouteProgressBar />
         <NotificationPillToast />
         <GlassAppShell>
@@ -104,13 +116,14 @@ const App: React.FC = () => (
               }
             />
 
-            {/* Protected Application Routes */}
+            {/* Protected Application Routes. Flatmates (/discover) and Homes (/explore)
+                also need a passed face check (VerifiedRoute). */}
             <Route
               path="/discover"
               element={
-                <ProtectedRoute>
+                <VerifiedRoute area="Flatmates">
                   <DiscoverPage />
-                </ProtectedRoute>
+                </VerifiedRoute>
               }
             />
             <Route
@@ -132,9 +145,9 @@ const App: React.FC = () => (
             <Route
               path="/explore"
               element={
-                <ProtectedRoute>
+                <VerifiedRoute area="Homes">
                   <ExplorePage />
-                </ProtectedRoute>
+                </VerifiedRoute>
               }
             />
             <Route
@@ -176,6 +189,7 @@ const App: React.FC = () => (
           </Routes>
         </Suspense>
       </GlassAppShell>
+        </FaceVerificationProvider>
     </Router>
     </UnreadProvider>
   </AuthProvider>

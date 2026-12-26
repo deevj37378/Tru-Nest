@@ -4,7 +4,7 @@
  */
 export type DemoDecision = 'liked' | 'passed' | 'blocked';
 
-const decisionsKey = (userId: string) => `truenest_demo_decisions:${userId}`;
+const decisionsKey = (userId: string) => `nestr_demo_decisions:${userId}`;
 
 export function readJson<T>(key: string, fallback: T): T {
   try {
@@ -34,12 +34,6 @@ export function setDemoDecision(userId: string, demoId: string, decision: DemoDe
   if (decision) all[demoId] = decision;
   else delete all[demoId];
   return writeJson(decisionsKey(userId), all);
-}
-
-/** "Start over": forget likes and passes, keep blocks. */
-export function resetDemoDecisions(userId: string): void {
-  const blocked = Object.entries(getDemoDecisions(userId)).filter(([, d]) => d === 'blocked');
-  writeJson(decisionsKey(userId), Object.fromEntries(blocked));
 }
 
 /** Fixed per ID: every third demo person likes you back. */
